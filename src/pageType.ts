@@ -7,8 +7,10 @@ import type {
 } from "@quartz-community/types";
 import TagContentComponent from "./components/TagContent";
 import { i18n } from "./i18n";
+import type { Root } from "hast";
 import { getAllSegmentPrefixes, joinSegments } from "./util/path";
 import { tagPageSlug } from "./util/tags";
+import { rebaseTree } from "./util/rebase";
 import type { SortFn } from "./components/PageList";
 
 export interface TagPageOptions {
@@ -45,36 +47,38 @@ export const TagPage: QuartzPageTypePlugin<TagPageOptions> = (opts) => ({
 
     tags.add("index");
 
-    const existingTagSlugs = new Set<string>();
-    for (const [, file] of content) {
-      const slug = (file.data as { slug?: string } | undefined)?.slug;
-      if (slug && slug.startsWith("tags/")) {
-        existingTagSlugs.add(slug);
-      }
+    // Notes under `tags/` hold the text of a tag's page: `tags/<tag>.md`, or `tags/<tag>/index.md`
+    // (as for folders), for the tag `<tag>`
+    const tagNotes = new Map<string, ProcessedContent>();
+    for (const item of content) {
+      const slug = (item[1].data as { slug?: string } | undefined)?.slug;
+      if (slug && slug.startsWith("tags/")) tagNotes.set(slug, item);
     }
 
     const virtualPages: VirtualPage[] = [];
     for (const tag of tags) {
       const slug = tagPageSlug(tag, tags) as unknown as FullSlug;
-      if (
-        existingTagSlugs.has(joinSegments("tags", tag)) ||
-        existingTagSlugs.has(joinSegments("tags", tag, "index"))
-      ) {
-        continue;
-      }
+      // a note at the page's own address is that page: this page type renders it (`match`)
+      if (tagNotes.has(slug)) continue;
 
-      const title =
+      const defaultTitle =
         tag === "index"
           ? i18n(locale).pages.tagContent.tagIndex
           : opts?.prefixTags
             ? `${i18n(locale).pages.tagContent.tag}: ${tag}`
             : tag;
 
-      virtualPages.push({
-        slug,
-        title,
-        data: {},
-      });
+      // A note at the tag's other address (`tags/<tag>.md` for a tag with child tags, whose page
+      // is `tags/<tag>/index`; `tags/<tag>/index.md` for one without) gives the page its text,
+      // title and frontmatter. The note's own page stays too: links that name it still work.
+      const note =
+        tag === "index"
+          ? undefined
+          : (tagNotes.get(joinSegments("tags", tag)) ??
+            tagNotes.get(joinSegments("tags", tag, "index")));
+      virtualPages.push(
+        note ? tagNotePage(slug, note, defaultTitle) : { slug, title: defaultTitle, data: {} },
+      );
     }
 
     return virtualPages;
@@ -84,3 +88,33 @@ export const TagPage: QuartzPageTypePlugin<TagPageOptions> = (opts) => ({
   // never reach the tag listing
   body: () => TagContentComponent(opts),
 });
+
+/**
+ * The page of a tag at `slug` with the text of `note`, a note at the tag's other address: its
+ * rendered content (links rebased from the note's address to the page's), title, `cssclasses`
+ * and description.
+ */
+function tagNotePage(slug: FullSlug, note: ProcessedContent, defaultTitle: string): VirtualPage {
+  const [tree, file] = note;
+  const data = file.data as {
+    slug?: string;
+    frontmatter?: { title?: unknown } & Record<string, unknown>;
+    description?: string;
+  };
+  const noteSlug = (data.slug ?? slug) as FullSlug;
+  const rebased = rebaseTree(tree as unknown as Root, noteSlug, slug);
+  const title = typeof data.frontmatter?.title === "string" ? data.frontmatter.title : defaultTitle;
+  // only what the page shows: the note's tags or aliases would list or redirect the page as well
+  const cssclasses = Array.isArray(data.frontmatter?.cssclasses)
+    ? (data.frontmatter.cssclasses as unknown[]).filter((c): c is string => typeof c === "string")
+    : undefined;
+  return {
+    slug,
+    title,
+    data: {
+      frontmatter: { title, ...(cssclasses !== undefined ? { cssclasses } : {}) },
+      ...(data.description !== undefined ? { description: data.description } : {}),
+      tagNoteTree: rebased,
+    },
+  };
+}

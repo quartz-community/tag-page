@@ -185,3 +185,82 @@ describe("tagPageSlug", () => {
     );
   });
 });
+
+describe("tag notes: the text of a tag's page from content/tags/", () => {
+  type Page = { slug: string; title: string; data: Record<string, unknown> };
+  const note = (slug: string, title: string, href = "../notes/a"): ProcessedContent => [
+    {
+      type: "root",
+      children: [
+        {
+          type: "element",
+          tagName: "p",
+          properties: {},
+          children: [
+            { type: "element", tagName: "a", properties: { href }, children: [] },
+            { type: "text", value: `About ${title}` },
+          ],
+        },
+      ],
+    },
+    {
+      data: {
+        slug,
+        relativePath: `${slug}.md`,
+        frontmatter: { title, tags: ["meta"], aliases: ["x"], cssclasses: ["wide"] },
+        description: `About ${title}`,
+      },
+    } as unknown as ProcessedContent[1],
+  ];
+  const pages = (content: ProcessedContent[]) => {
+    const result = TagPage().generate!({
+      content,
+      cfg: { locale: "en-US" } as never,
+      ctx: { virtualPages: [] } as never,
+    }) as Page[];
+    return new Map(result.map((p) => [String(p.slug), p]));
+  };
+  const tagged = makeProcessedContent("notes/a", { tags: ["plugin/b", "solo"] });
+
+  it("leaves a note at the page's own address to be that page (tags/<leaf>.md)", () => {
+    const result = pages([tagged, note("tags/plugin/b", "About b")]);
+    expect(result.has("tags/plugin/b")).toBe(false);
+  });
+
+  it("gives a tag with child tags the text of tags/<tag>.md, at tags/<tag>/index", () => {
+    const page = pages([tagged, note("tags/plugin", "About plugin")]).get("tags/plugin/index")!;
+    expect(page.title).toBe("About plugin");
+    expect(page.data.description).toBe("About About plugin");
+    const tree = page.data.tagNoteTree as { children: { children: { properties: object }[] }[] };
+    // the link is rebased from tags/plugin to tags/plugin/index: one folder deeper
+    expect(tree.children[0]!.children[0]!.properties).toEqual({ href: "../../notes/a" });
+  });
+
+  it("gives a tag without child tags the text of tags/<tag>/index.md, at tags/<tag>", () => {
+    const page = pages([tagged, note("tags/solo/index", "About solo", "../../notes/a")]).get(
+      "tags/solo",
+    )!;
+    expect(page.title).toBe("About solo");
+    const tree = page.data.tagNoteTree as { children: { children: { properties: object }[] }[] };
+    expect(tree.children[0]!.children[0]!.properties).toEqual({ href: "../notes/a" });
+  });
+
+  it("takes only the title and cssclasses of the note's frontmatter, not its tags or aliases", () => {
+    const page = pages([tagged, note("tags/plugin", "About plugin")]).get("tags/plugin/index")!;
+    expect(page.data.frontmatter).toEqual({ title: "About plugin", cssclasses: ["wide"] });
+  });
+
+  it("doesn't change the note it reads", () => {
+    const n = note("tags/plugin", "About plugin");
+    pages([tagged, n]);
+    const link = (n[0] as { children: { children: { properties: object }[] }[] }).children[0]!
+      .children[0]!;
+    expect(link.properties).toEqual({ href: "../notes/a" });
+  });
+
+  it("titles tags without a note as before", () => {
+    const result = pages([tagged]);
+    expect(result.get("tags/plugin/index")?.title).toBe("plugin");
+    expect(result.get("tags/solo")?.data).toEqual({});
+  });
+});

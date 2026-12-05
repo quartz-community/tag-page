@@ -43,15 +43,16 @@ describe("tag index headings", () => {
     expect(links).toContain("../tags/plugin/component");
   });
 
-  it("link a parent tag to a hand-written tags/<tag> page where it is", () => {
+  it("link a parent tag to its own page, also when a tags/<tag>.md note gives it its text", () => {
+    // the page is `tags/plugin/index`; a sibling `tags/plugin` is unreachable on hosts that
+    // serve the `tags/plugin/` folder first
     const links = headingLinks(
       renderTagIndex([
         page("notes/a", ["plugin/component"]),
         page("tags/plugin", [], "content/tags/plugin.md"),
       ]),
     );
-    expect(links).toContain("../tags/plugin");
-    expect(links).not.toContain("../tags/plugin/");
+    expect(links).toContain("../tags/plugin/");
   });
 });
 
