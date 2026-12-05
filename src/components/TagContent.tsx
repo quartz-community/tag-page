@@ -60,7 +60,8 @@ export default ((opts?: Partial<TagContentOptions>) => {
           (file.frontmatter?.tags ?? []).flatMap(getAllSegmentPrefixes).includes(t),
         );
 
-    const hastRoot = tree as Root;
+    // a tag page whose text comes from a note at the tag's other address (see `tagNotePage`)
+    const hastRoot = (fd.tagNoteTree as Root | undefined) ?? (tree as Root);
     const content = hastRoot.children.length === 0 ? fd.description : htmlToJsx(hastRoot);
 
     const cssClasses = fd.frontmatter?.cssclasses ?? [];
@@ -114,9 +115,10 @@ export default ((opts?: Partial<TagContentOptions>) => {
               const tagDesc =
                 !root || root.children.length === 0 ? contentPage?.description : htmlToJsx(root);
 
-              // A hand-written tag page is linked where it is: at `tags/<tag>` it replaces the
-              // virtual `tags/<tag>/index`, which is then never emitted (the docs' `tags/plugin`).
-              const tagListingPage = (contentPage?.slug ?? tagPageSlug(t, tags)) as FullSlug;
+              // The tag's page is always at its own address (`tags/<tag>/index` for a tag with
+              // child tags), also when a note at the other address gives it its text: link there,
+              // as a sibling `tags/<tag>` is unreachable on hosts that serve the folder first.
+              const tagListingPage = tagPageSlug(t, tags) as FullSlug;
               const href = resolveRelative(slug as FullSlug, tagListingPage);
 
               return (
