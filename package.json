@@ -1,6 +1,6 @@
 {
   "name": "@quartz-community/tag-page",
-  "version": "1.0.7",
+  "version": "1.1.0",
   "description": "Tag page type plugin for Quartz.",
   "type": "module",
   "license": "MIT",
