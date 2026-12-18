@@ -91,8 +91,8 @@ export const TagPage: QuartzPageTypePlugin<TagPageOptions> = (opts) => ({
 
 /**
  * The page of a tag at `slug` with the text of `note`, a note at the tag's other address: its
- * rendered content (links rebased from the note's address to the page's), title, `cssclasses`
- * and description.
+ * rendered content (links rebased from the note's address to the page's), title, `cssclasses`,
+ * description and table of contents.
  */
 function tagNotePage(slug: FullSlug, note: ProcessedContent, defaultTitle: string): VirtualPage {
   const [tree, file] = note;
@@ -114,6 +114,13 @@ function tagNotePage(slug: FullSlug, note: ProcessedContent, defaultTitle: strin
     data: {
       frontmatter: { title, ...(cssclasses !== undefined ? { cssclasses } : {}) },
       ...(data.description !== undefined ? { description: data.description } : {}),
+      // the note's table of contents, for the table-of-contents component (its anchors are the
+      // ids of the note's headings, which the page keeps)
+      ...Object.fromEntries(
+        (["toc", "collapseToc"] as const)
+          .filter((key) => (data as Record<string, unknown>)[key] !== undefined)
+          .map((key) => [key, (data as Record<string, unknown>)[key]]),
+      ),
       tagNoteTree: rebased,
     },
   };

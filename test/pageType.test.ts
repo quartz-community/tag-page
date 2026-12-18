@@ -250,6 +250,17 @@ describe("tag notes: the text of a tag's page from content/tags/", () => {
     expect(page.data.frontmatter).toEqual({ title: "About plugin", cssclasses: ["wide"] });
   });
 
+  it("passes on the note's table of contents", () => {
+    const n = note("tags/plugin", "About plugin");
+    const toc = [{ depth: 1, text: "First", slug: "first" }];
+    Object.assign(n[1].data, { toc, collapseToc: true });
+    const page = pages([tagged, n]).get("tags/plugin/index")!;
+    expect(page.data.toc).toEqual(toc);
+    expect(page.data.collapseToc).toBe(true);
+    // still not the note's tags or aliases
+    expect(page.data.frontmatter).toEqual({ title: "About plugin", cssclasses: ["wide"] });
+  });
+
   it("doesn't change the note it reads", () => {
     const n = note("tags/plugin", "About plugin");
     pages([tagged, n]);
